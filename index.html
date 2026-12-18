@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anggaran Belanja Harian</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            cream: '#f7f2eb',
+            sand: '#eadfce',
+            cocoa: '#6f4e37',
+            espresso: '#3b281c',
+            roast: '#241811'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-cream text-espresso dark:bg-roast dark:text-sand min-h-screen transition-colors">
+  <!-- Bar Atas / Kontrol Cepat -->
+  <header class="sticky top-0 z-30 bg-cream/95 dark:bg-roast/95 backdrop-blur border-b border-sand dark:border-[#463124]">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-espresso text-cream dark:bg-sand dark:text-espresso font-bold flex items-center justify-center">A</div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">Anggaran Belanja Harian</h1>
+          <p id="headerDateLabel" class="text-xs text-cocoa dark:text-[#c7b59e]">Tanggal aktif: -</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="sampleBtn" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-sand dark:bg-[#3d291d] hover:opacity-90">Isi Data Contoh 1 Bulan</button>
+        <button id="exportBtn" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-espresso text-cream dark:bg-sand dark:text-espresso hover:opacity-95">Unduh CSV</button>
+        <label class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-cocoa/35 hover:bg-sand/60 dark:hover:bg-[#35241a] cursor-pointer">
+          Import CSV
+          <input type="file" id="importInput" accept=".csv" class="hidden" />
+        </label>
+        <button id="resetBtn" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-cocoa/35 hover:bg-sand/60 dark:hover:bg-[#35241a]">Reset</button>
+        <button id="themeBtn" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-cocoa/35 hover:bg-sand/60 dark:hover:bg-[#35241a]">Tema</button>
+      </div>
+    </div>
+
+    <!-- 2 Tab Utama (Sesuai Rancangan) -->
+    <div class="max-w-6xl mx-auto px-4 pb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex gap-2">
+        <button data-tab="daily" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold transition">1. Perencanaan &amp; Belanja Harian</button>
+        <button data-tab="monthly" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold transition">2. Rekap &amp; Analisis Bulanan</button>
+      </div>
+      <p id="metaSummary" class="text-xs text-cocoa dark:text-[#c7b59e]">0 item • Export: -</p>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-4 z-50 hidden px-4 py-2.5 rounded-xl bg-espresso text-cream dark:bg-sand dark:text-espresso text-sm font-medium shadow-lg"></div>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- TAB 1: HARIAN -->
+    <section id="view-daily" class="space-y-6">
+      <!-- Pengaturan Anggaran Harian & Carry-over -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+        <div>
+          <label class="block text-xs font-semibold text-cocoa dark:text-[#c7b59e] mb-1">Tanggal Aktif</label>
+          <div class="flex gap-2">
+            <input type="date" id="activeDate" class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+            <button type="button" id="todayBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-sand dark:bg-[#463124] shrink-0">Hari Ini</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-cocoa dark:text-[#c7b59e] mb-1">Target Anggaran Harian (Rp)</label>
+          <input type="number" id="dailyBudgetInput" min="0" step="1000" class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+        </div>
+        <div class="flex items-end">
+          <label class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] cursor-pointer text-sm">
+            <input type="checkbox" id="carryOverToggle" class="w-4 h-4 accent-espresso" />
+            <span>Bawa sisa anggaran ke besok</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Kartu Ringkasan Harian -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Anggaran Hari Ini (Efektif)</p>
+          <p id="dEffectiveBudget" class="text-xl font-bold mt-1">Rp 0</p>
+          <p id="dCarryNote" class="text-[11px] text-cocoa/80 dark:text-[#c7b59e] mt-0.5">Carry-over: Rp 0</p>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Total Perkiraan</p>
+          <p id="dPlanned" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Total Terpakai (Aktual)</p>
+          <p id="dActual" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Sisa Anggaran</p>
+          <p id="dRemaining" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+      </div>
+
+      <!-- Form Kebutuhan + Pakai Lagi -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <form id="needForm" class="bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124] space-y-3 h-fit">
+          <h2 class="font-bold text-base">Tambah Kebutuhan Hari Ini</h2>
+          <div>
+            <label class="block text-xs text-cocoa dark:text-[#c7b59e] mb-1">Nama Kebutuhan</label>
+            <input type="text" id="needName" required placeholder="Contoh: Makan siang, Air galon" class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-cocoa dark:text-[#c7b59e] mb-1">Perkiraan Harga (Rp)</label>
+            <input type="number" id="needEst" required min="0" step="500" placeholder="20000" class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+          </div>
+
+          <!-- Checklist Cek 24 Jam (muncul otomatis saat harga >= batas) -->
+          <div id="check24Box" class="hidden p-3 rounded-xl bg-sand/70 dark:bg-[#3a271c] border border-cocoa/25 space-y-2 text-xs">
+            <p class="font-semibold">Cek 24 Jam (item di atas <span id="thresholdLabel">Rp 50.000</span>)</p>
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" id="check24Urgent" class="mt-0.5 accent-espresso" />
+              <span>Sudah dipastikan mendesak / bukan impuls sesaat</span>
+            </label>
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" id="check24Buffer" class="mt-0.5 accent-espresso" />
+              <span>Tidak mengorbankan makan pokok atau dana darurat kos</span>
+            </label>
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-espresso text-cream dark:bg-sand dark:text-espresso font-semibold text-sm">+ Tambah ke Daftar</button>
+
+          <div class="pt-3 border-t border-sand dark:border-[#463124]">
+            <p class="text-xs font-semibold text-cocoa dark:text-[#c7b59e] mb-2">Pakai Lagi (Item Rutin)</p>
+            <div id="routineChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </form>
+
+        <!-- Daftar Kebutuhan Hari Ini -->
+        <div class="lg:col-span-2 bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-base">Daftar Kebutuhan &amp; Realisasi</h2>
+            <input type="text" id="dailySearch" placeholder="Cari item..." class="px-3 py-1.5 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-xs w-40" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+              <thead>
+                <tr class="border-b border-sand dark:border-[#463124] text-xs uppercase text-cocoa dark:text-[#c7b59e]">
+                  <th class="py-2 px-2 text-center">Beli</th>
+                  <th class="py-2 px-2 text-left">Kebutuhan</th>
+                  <th class="py-2 px-2 text-right">Perkiraan</th>
+                  <th class="py-2 px-2 text-right">Aktual (Rp)</th>
+                  <th class="py-2 px-2 text-right">Selisih</th>
+                  <th class="py-2 px-2 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="dailyTableBody" class="divide-y divide-sand/70 dark:divide-[#3c291e]"></tbody>
+            </table>
+          </div>
+          <p id="dailyEmpty" class="hidden text-center text-sm text-cocoa/70 py-8">Belum ada kebutuhan pada tanggal ini.</p>
+        </div>
+      </div>
+
+      <!-- Diagram Harian & Kotak Keputusan -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124]">
+          <h3 class="font-bold mb-3">Perbandingan Anggaran vs Perkiraan vs Realisasi</h3>
+          <div class="h-60"><canvas id="dailyCompareChart"></canvas></div>
+        </div>
+        <div class="bg-espresso text-cream dark:bg-[#362419] p-5 rounded-2xl border border-[#553c2d] flex flex-col justify-between space-y-4">
+          <div class="space-y-2">
+            <span class="text-xs uppercase tracking-wider bg-sand/20 px-2.5 py-0.5 rounded-full">Catatan Keputusan Hari Ini</span>
+            <p id="dailyDecision" class="text-sm leading-relaxed text-sand">-</p>
+          </div>
+          <p class="text-[11px] text-sand/75">Centang beli otomatis mengisi aktual dari perkiraan jika masih 0.</p>
+        </div>
+      </div>
+
+      <!-- Panel Edukasi, Aturan Porsi & Kalkulator 24 Jam -->
+      <details open class="bg-white/85 dark:bg-[#2d1e15] rounded-2xl border border-sand dark:border-[#463124] p-4">
+        <summary class="cursor-pointer font-bold text-sm">Literasi Keuangan: Aturan Porsi, Dana Darurat Kos &amp; Kalkulator 24 Jam</summary>
+        <div class="mt-4 grid grid-cols-1 lg:grid-cols-3 gap-4 text-sm">
+          <!-- Kartu Aturan Porsi & Dana Darurat -->
+          <div class="p-3.5 rounded-xl bg-cream/80 dark:bg-[#241811] border border-sand dark:border-[#463124] space-y-1.5">
+            <p class="text-xs font-bold uppercase text-cocoa dark:text-[#c7b59e]">Aturan Porsi &amp; Dana Darurat</p>
+            <p class="text-xs leading-relaxed"><strong>Acuan porsi:</strong> ~60–70% kebutuhan pokok, sisanya tabungan/cadangan &amp; keinginan terukur.</p>
+            <p class="text-xs leading-relaxed"><strong>Dana darurat anak kos:</strong> sisihkan minimal 1–2 minggu biaya makan &amp; sewa/listrik sebelum belanja non-pokok.</p>
+          </div>
+
+          <!-- Panduan Singkat -->
+          <div class="p-3.5 rounded-xl bg-cream/80 dark:bg-[#241811] border border-sand dark:border-[#463124] space-y-1.5 text-xs text-cocoa dark:text-[#d5c6b2]">
+            <p class="font-bold uppercase text-espresso dark:text-sand">Prinsip Harian</p>
+            <p>1. Pisahkan <em>needs</em> (makan, air, transport) dari <em>wants</em>.</p>
+            <p>2. Gunakan <em>carry-over</em> hanya jika sisa hari sebelumnya memang riil.</p>
+            <p>3. Unduh CSV secara berkala sebagai arsip lokal.</p>
+          </div>
+
+          <!-- Kalkulator 24 Jam + Pengaturan Batas Cek & CSV -->
+          <div class="p-3.5 rounded-xl bg-cream/80 dark:bg-[#241811] border border-sand dark:border-[#463124] space-y-2">
+            <p class="text-xs font-bold uppercase text-cocoa dark:text-[#c7b59e]">Kalkulator &amp; Pengaturan CSV</p>
+            <div class="grid grid-cols-2 gap-2">
+              <input type="number" id="calcPrice" value="150000" min="0" class="px-2.5 py-1.5 rounded-lg border border-sand dark:border-[#553c2d] bg-transparent text-xs" placeholder="Harga" />
+              <input type="number" id="calcFreq" value="4" min="1" class="px-2.5 py-1.5 rounded-lg border border-sand dark:border-[#553c2d] bg-transparent text-xs" placeholder="Freq/bln" />
+            </div>
+            <p id="calcResult" class="text-xs font-semibold"></p>
+            <div class="pt-1 flex items-center justify-between gap-2 text-xs">
+              <label for="check24Threshold" class="text-cocoa dark:text-[#c7b59e]">Batas cek 24 jam (Rp):</label>
+              <input type="number" id="check24Threshold" min="0" step="5000" class="w-28 px-2 py-1 rounded-lg border border-sand dark:border-[#553c2d] bg-transparent text-right" />
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <label for="csvDelimiter" class="text-cocoa dark:text-[#c7b59e]">Pemisah CSV (Excel):</label>
+              <select id="csvDelimiter" class="px-2 py-1 rounded-lg border border-sand dark:border-[#553c2d] bg-cream dark:bg-[#241811]">
+                <option value=";">Titik koma (;)</option>
+                <option value=",">Koma (,)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- TAB 2: REKAP BULANAN -->
+    <section id="view-monthly" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+        <div>
+          <label class="block text-xs font-semibold text-cocoa dark:text-[#c7b59e] mb-1">Filter Periode (Bulan &amp; Tahun)</label>
+          <input type="month" id="monthPicker" class="px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <p id="overDaysLabel" class="text-sm font-semibold">Hari lewat batas: 0 hari</p>
+          <button type="button" id="deleteMonthBtn" class="px-3 py-2 rounded-xl text-xs font-semibold border border-cocoa/35 hover:bg-sand/60 dark:hover:bg-[#35241a]">Hapus Bulan Ini</button>
+          <button type="button" id="monthlyResetBtn" class="px-3 py-2 rounded-xl text-xs font-semibold bg-espresso text-cream dark:bg-sand dark:text-espresso hover:opacity-95">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Total Anggaran Bulanan</p>
+          <p id="mBudget" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Total Pengeluaran Aktual</p>
+          <p id="mActual" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-4 rounded-2xl border border-sand dark:border-[#463124]">
+          <p class="text-xs text-cocoa dark:text-[#c7b59e]">Total Selisih</p>
+          <p id="mDiff" class="text-xl font-bold mt-1">Rp 0</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124]">
+          <h3 class="font-bold mb-3">Grafik Tren Pengeluaran Harian</h3>
+          <div class="h-64"><canvas id="monthlyTrendChart"></canvas></div>
+        </div>
+        <div class="bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124] space-y-2">
+          <h3 class="font-bold">Kotak Keputusan Bulanan</h3>
+          <p id="monthlyDecision" class="text-sm text-cocoa dark:text-[#d5c6b2] leading-relaxed">-</p>
+        </div>
+      </div>
+
+      <div class="bg-white/85 dark:bg-[#2d1e15] p-5 rounded-2xl border border-sand dark:border-[#463124] space-y-3">
+        <h3 class="font-bold">Riwayat Catatan Harian</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="border-b border-sand dark:border-[#463124] text-xs uppercase text-cocoa dark:text-[#c7b59e]">
+                <th class="py-2 px-2 text-left">Tanggal</th>
+                <th class="py-2 px-2 text-right">Anggaran</th>
+                <th class="py-2 px-2 text-right">Perkiraan</th>
+                <th class="py-2 px-2 text-right">Aktual</th>
+                <th class="py-2 px-2 text-left">Status</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody" class="divide-y divide-sand/70 dark:divide-[#3c291e]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Edit Item -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4">
+    <form id="editForm" class="bg-cream dark:bg-[#2d1e15] rounded-2xl max-w-md w-full p-5 border border-sand dark:border-[#553c2d] space-y-3">
+      <h3 class="font-bold text-base">Edit Kebutuhan</h3>
+      <input type="hidden" id="editId" />
+      <div>
+        <label class="block text-xs mb-1">Nama Kebutuhan</label>
+        <input type="text" id="editName" required class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs mb-1">Perkiraan (Rp)</label>
+          <input type="number" id="editEst" min="0" required class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs mb-1">Aktual (Rp)</label>
+          <input type="number" id="editActual" min="0" required class="w-full px-3 py-2 rounded-xl border border-sand dark:border-[#553c2d] bg-transparent text-sm" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelEdit" class="px-4 py-2 rounded-xl text-sm border border-sand dark:border-[#553c2d]">Batal</button>
+        <button type="submit" class="px-4 py-2 rounded-xl text-sm bg-espresso text-cream dark:bg-sand dark:text-espresso font-semibold">Simpan</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Modal Hapus Bulan Ini -->
+  <div id="deleteMonthModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4">
+    <div class="bg-cream dark:bg-[#2d1e15] rounded-2xl max-w-sm w-full p-5 border border-sand dark:border-[#553c2d] space-y-4">
+      <h3 class="font-bold text-base">Hapus Rekap Bulan Ini?</h3>
+      <p id="deleteMonthDesc" class="text-sm text-cocoa dark:text-[#d5c6b2]">Catatan pada periode terpilih akan dihapus.</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelDeleteMonth" class="px-4 py-2 rounded-xl text-sm border border-sand dark:border-[#553c2d]">Batal</button>
+        <button id="confirmDeleteMonth" class="px-4 py-2 rounded-xl text-sm bg-espresso text-cream font-semibold">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Reset -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden bg-black/50 items-center justify-center p-4">
+    <div class="bg-cream dark:bg-[#2d1e15] rounded-2xl max-w-sm w-full p-5 border border-sand dark:border-[#553c2d] space-y-4">
+      <h3 class="font-bold text-base">Reset Seluruh Data?</h3>
+      <p class="text-sm text-cocoa dark:text-[#d5c6b2]">Data harian dan pengaturan anggaran di browser ini akan dihapus.</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelReset" class="px-4 py-2 rounded-xl text-sm border border-sand dark:border-[#553c2d]">Batal</button>
+        <button id="confirmReset" class="px-4 py-2 rounded-xl text-sm bg-espresso text-cream font-semibold">Ya, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'uas_anggaran_hybrid_v4';
+    const ROUTINES = [
+      { name: 'Makan harian', est: 20000 },
+      { name: 'Air galon', est: 6000 },
+      { name: 'Fotokopi', est: 5000 },
+      { name: 'Kuota internet', est: 25000 }
+    ];
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    function buildSampleMonth(ym) {
+      const [y, m] = ym.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const items = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = `${ym}-${pad(d)}`;
+        const baseEst = d % 7 === 0 ? 55000 : 32000 + (d % 4) * 5000;
+        const delta = d % 5 === 0 ? 14000 : (d % 3 === 0 ? -4000 : 2000);
+        items.push({ id: `${date}-1`, date, name: 'Makan harian', est: 20000, actual: 20000 + (d % 4 === 0 ? 3000 : 0), bought: true });
+        items.push({ id: `${date}-2`, date, name: d % 6 === 0 ? 'Air galon' : 'Kebutuhan harian', est: baseEst - 20000, actual: Math.max(0, baseEst - 20000 + delta), bought: d <= 25 });
+      }
+      return { defaultBudget: 50000, check24Threshold: 50000, csvDelimiter: ';', carryOver: true, lastExport: '-', items };
+    }
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (!state || !Array.isArray(state.items)) state = buildSampleMonth(todayStr.slice(0, 7));
+
+    let compareChart = null, trendChart = null;
+    const fmt = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+    const activeDate = document.getElementById('activeDate');
+    const dailyBudgetInput = document.getElementById('dailyBudgetInput');
+    const carryOverToggle = document.getElementById('carryOverToggle');
+    const monthPicker = document.getElementById('monthPicker');
+    const dailySearch = document.getElementById('dailySearch');
+    const needEst = document.getElementById('needEst');
+    const check24Box = document.getElementById('check24Box');
+    const check24Urgent = document.getElementById('check24Urgent');
+    const check24Buffer = document.getElementById('check24Buffer');
+    const check24Threshold = document.getElementById('check24Threshold');
+    const csvDelimiter = document.getElementById('csvDelimiter');
+
+    activeDate.value = todayStr;
+    monthPicker.value = todayStr.slice(0, 7);
+    dailyBudgetInput.value = state.defaultBudget ?? 50000;
+    check24Threshold.value = state.check24Threshold ?? 50000;
+    csvDelimiter.value = state.csvDelimiter === ',' ? ',' : ';';
+    carryOverToggle.checked = Boolean(state.carryOver);
+    if (localStorage.getItem('uas_theme') === 'dark') document.documentElement.classList.add('dark');
+
+    function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.remove('hidden');
+      clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function syncCheck24UI() {
+      const threshold = Number(state.check24Threshold ?? 50000);
+      const estVal = Number(needEst.value || 0);
+      document.getElementById('thresholdLabel').textContent = fmt(threshold);
+      const show = threshold > 0 && estVal >= threshold;
+      check24Box.classList.toggle('hidden', !show);
+      if (!show) {
+        check24Urgent.checked = false;
+        check24Buffer.checked = false;
+      }
+    }
+
+    function switchTab(tab) {
+      document.getElementById('view-daily').classList.toggle('hidden', tab !== 'daily');
+      document.getElementById('view-monthly').classList.toggle('hidden', tab !== 'monthly');
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle('bg-espresso', active);
+        b.classList.toggle('text-cream', active);
+        b.classList.toggle('bg-sand/70', !active);
+      });
+      if (tab === 'monthly') renderMonthly();
+    }
+    document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+    switchTab('daily');
+
+    function parseCsvLine(line, sep = ',') {
+      const out = []; let cur = ''; let inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+        else if (ch === sep && !inQ) { out.push(cur); cur = ''; }
+        else cur += ch;
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function renderRoutines() {
+      const wrap = document.getElementById('routineChips');
+      wrap.innerHTML = ROUTINES.map((r) =>
+        `<button type="button" onclick="useRoutine('${esc(r.name)}', ${r.est})" class="px-2.5 py-1 rounded-full text-xs bg-sand dark:bg-[#463124] hover:opacity-90">+ ${esc(r.name)}</button>`
+      ).join('');
+    }
+    window.useRoutine = (name, est) => {
+      state.items.push({ id: String(Date.now() + Math.random()), date: activeDate.value, name, est, actual: 0, bought: false });
+      save(); renderDaily(); toast(`"${name}" ditambahkan`);
+    };
+
+    function getDaySummary(dateStr, carryIn = 0) {
+      const baseBudget = Number(state.defaultBudget || 0);
+      const effectiveBudget = baseBudget + (state.carryOver ? carryIn : 0);
+      const dayItems = state.items.filter((i) => i.date === dateStr);
+      const planned = dayItems.reduce((s, i) => s + Number(i.est || 0), 0);
+      const actual = dayItems.reduce((s, i) => s + Number(i.actual || 0), 0);
+      const remaining = effectiveBudget - actual;
+      const carryOut = state.carryOver ? Math.max(0, remaining) : 0;
+      return { dateStr, baseBudget, effectiveBudget, carryIn, planned, actual, remaining, carryOut, dayItems };
+    }
+
+    function computeCarryBefore(targetDate) {
+      const ym = targetDate.slice(0, 7);
+      const dates = [...new Set(state.items.filter((i) => i.date.startsWith(ym) && i.date < targetDate).map((i) => i.date))].sort();
+      let carry = 0;
+      for (const d of dates) carry = getDaySummary(d, carry).carryOut;
+      return carry;
+    }
+
+    function calcRule() {
+      const p = Number(document.getElementById('calcPrice').value || 0);
+      const f = Number(document.getElementById('calcFreq').value || 1);
+      document.getElementById('calcResult').textContent = `Potensi hemat: ${fmt(p * f)} / bln (${fmt(p * f * 12)} / thn).`;
+    }
+
+    function renderDaily() {
+      const d = activeDate.value || todayStr;
+      document.getElementById('headerDateLabel').textContent = `Tanggal aktif: ${d}`;
+      document.getElementById('metaSummary').textContent = `${state.items.length} item • Export: ${state.lastExport || '-'}`;
+
+      const carryIn = computeCarryBefore(d);
+      const s = getDaySummary(d, carryIn);
+
+      document.getElementById('dEffectiveBudget').textContent = fmt(s.effectiveBudget);
+      document.getElementById('dCarryNote').textContent = `Carry-over: ${fmt(carryIn)}`;
+      document.getElementById('dPlanned').textContent = fmt(s.planned);
+      document.getElementById('dActual').textContent = fmt(s.actual);
+      document.getElementById('dRemaining').textContent = fmt(s.remaining);
+
+      const q = dailySearch.value.trim().toLowerCase();
+      const visibleItems = s.dayItems.filter((it) => !q || it.name.toLowerCase().includes(q));
+
+      const tbody = document.getElementById('dailyTableBody');
+      tbody.innerHTML = '';
+      document.getElementById('dailyEmpty').classList.toggle('hidden', visibleItems.length > 0);
+
+      visibleItems.forEach((it) => {
+        const diff = Number(it.actual || 0) - Number(it.est || 0);
+        const diffText = it.actual > 0 ? (diff > 0 ? `+${fmt(diff)}` : diff < 0 ? `-${fmt(Math.abs(diff))}` : 'Pas') : '-';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2 px-2 text-center"><input type="checkbox" ${it.bought ? 'checked' : ''} onchange="toggleBought('${esc(it.id)}')" class="w-4 h-4 accent-espresso cursor-pointer" /></td>
+          <td class="py-2 px-2 font-medium ${it.bought ? 'line-through opacity-65' : ''}">${esc(it.name)}</td>
+          <td class="py-2 px-2 text-right">${fmt(it.est)}</td>
+          <td class="py-2 px-2 text-right"><input type="number" min="0" value="${Number(it.actual || 0)}" onchange="setActual('${esc(it.id)}', this.value)" class="w-24 text-right px-2 py-1 rounded border border-sand dark:border-[#553c2d] bg-transparent text-sm" /></td>
+          <td class="py-2 px-2 text-right text-xs font-semibold">${diffText}</td>
+          <td class="py-2 px-2 text-center whitespace-nowrap space-x-2">
+            <button onclick="openEdit('${esc(it.id)}')" class="text-xs underline">Edit</button>
+            <button onclick="delItem('${esc(it.id)}')" class="text-xs underline">Hapus</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      let decision = '';
+      if (s.planned > s.effectiveBudget) {
+        decision = `Rencana belanjamu melebihi anggaran ${fmt(s.planned - s.effectiveBudget)} — pertimbangkan menunda item yang belum mendesak.`;
+      } else if (s.actual > s.effectiveBudget) {
+        decision = `Pengeluaran aktual sudah melewati batas ${fmt(s.actual - s.effectiveBudget)} — cek sisa saldo sebelum belanja lagi.`;
+      } else if (s.actual > s.planned && s.planned > 0) {
+        decision = `Harga aktual lebih tinggi ${fmt(s.actual - s.planned)} dari perkiraan, namun masih di dalam anggaran efektif.`;
+      } else {
+        decision = `Kondisi aman. Sisa anggaran hari ini ${fmt(s.remaining)}${state.carryOver ? ' dan dapat dibawa ke besok jika tersisa.' : '.'}`;
+      }
+      document.getElementById('dailyDecision').textContent = decision;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const ctx = document.getElementById('dailyCompareChart').getContext('2d');
+      if (compareChart) compareChart.destroy();
+      compareChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Anggaran', 'Perkiraan', 'Realisasi'],
+          datasets: [{
+            data: [s.effectiveBudget, s.planned, s.actual],
+            backgroundColor: [isDark ? '#eadfce' : '#3b281c', '#9b7653', s.actual > s.effectiveBudget ? '#241811' : '#6f4e37'],
+            borderRadius: 8
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+      calcRule();
+      syncCheck24UI();
+    }
+
+    function renderMonthly() {
+      const ym = monthPicker.value || todayStr.slice(0, 7);
+      const dates = [...new Set(state.items.filter((i) => i.date.startsWith(ym)).map((i) => i.date))].sort();
+      let carry = 0, totBudget = 0, totActual = 0, overDays = 0;
+      const summaries = dates.map((d) => {
+        const s = getDaySummary(d, carry);
+        carry = s.carryOut;
+        totBudget += s.effectiveBudget;
+        totActual += s.actual;
+        if (s.actual > s.effectiveBudget) overDays++;
+        return s;
+      });
+
+      const diff = totBudget - totActual;
+      document.getElementById('overDaysLabel').textContent = `Hari lewat batas: ${overDays} hari`;
+      document.getElementById('mBudget').textContent = fmt(totBudget);
+      document.getElementById('mActual').textContent = fmt(totActual);
+      document.getElementById('mDiff').textContent = (diff >= 0 ? 'Hemat ' : 'Lebih ') + fmt(Math.abs(diff));
+
+      document.getElementById('monthlyDecision').textContent = overDays > 0
+        ? `Dalam periode ${ym}, kamu melebihi anggaran harian sebanyak ${overDays} kali. Menurunkan batas harian atau menyisihkan dana cadangan di awal bulan bisa membantu menjaga anggaran.`
+        : `Disiplin terjaga: tidak ada hari yang melewati batas anggaran pada periode ${ym}.`;
+
+      const tbody = document.getElementById('monthlyTableBody');
+      tbody.innerHTML = summaries.map((s) => `
+        <tr>
+          <td class="py-2 px-2">${esc(s.dateStr)}</td>
+          <td class="py-2 px-2 text-right">${fmt(s.effectiveBudget)}</td>
+          <td class="py-2 px-2 text-right">${fmt(s.planned)}</td>
+          <td class="py-2 px-2 text-right">${fmt(s.actual)}</td>
+          <td class="py-2 px-2 text-xs font-semibold">${s.actual > s.effectiveBudget ? 'Lewat Batas' : 'Aman'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="py-6 text-center text-cocoa/70">Belum ada data pada bulan ini.</td></tr>';
+
+      const ctx = document.getElementById('monthlyTrendChart').getContext('2d');
+      if (trendChart) trendChart.destroy();
+      trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: summaries.map((s) => s.dateStr.slice(8)),
+          datasets: [
+            { label: 'Aktual', data: summaries.map((s) => s.actual), borderColor: '#3b281c', tension: 0.25 },
+            { label: 'Anggaran', data: summaries.map((s) => s.effectiveBudget), borderColor: '#9b7653', borderDash: [5, 5], tension: 0 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    document.getElementById('needForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const threshold = Number(state.check24Threshold ?? 50000);
+      const est = Number(needEst.value || 0);
+      if (threshold > 0 && est >= threshold && (!check24Urgent.checked || !check24Buffer.checked)) {
+        toast('Centang kedua poin Cek 24 Jam dulu sebelum menambah item ini');
+        return;
+      }
+      state.items.push({
+        id: String(Date.now()),
+        date: activeDate.value,
+        name: document.getElementById('needName').value.trim(),
+        est,
+        actual: 0,
+        bought: false
+      });
+      save(); e.target.reset(); renderDaily(); toast('Kebutuhan ditambahkan');
+    });
+
+    const editModal = document.getElementById('editModal');
+    window.openEdit = (id) => {
+      const it = state.items.find((x) => x.id === id);
+      if (!it) return;
+      document.getElementById('editId').value = it.id;
+      document.getElementById('editName').value = it.name;
+      document.getElementById('editEst').value = it.est;
+      document.getElementById('editActual').value = it.actual;
+      editModal.classList.remove('hidden'); editModal.classList.add('flex');
+    };
+    document.getElementById('cancelEdit').addEventListener('click', () => { editModal.classList.add('hidden'); editModal.classList.remove('flex'); });
+    document.getElementById('editForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const it = state.items.find((x) => x.id === document.getElementById('editId').value);
+      if (it) {
+        it.name = document.getElementById('editName').value.trim();
+        it.est = Number(document.getElementById('editEst').value || 0);
+        it.actual = Number(document.getElementById('editActual').value || 0);
+        save(); renderDaily(); toast('Item diperbarui');
+      }
+      editModal.classList.add('hidden'); editModal.classList.remove('flex');
+    });
+
+    window.toggleBought = (id) => {
+      const it = state.items.find((x) => x.id === id);
+      if (!it) return;
+      it.bought = !it.bought;
+      if (it.bought && Number(it.actual || 0) === 0) it.actual = Number(it.est || 0);
+      save(); renderDaily();
+    };
+    window.setActual = (id, v) => { const it = state.items.find((x) => x.id === id); if (it) it.actual = Number(v || 0); save(); renderDaily(); };
+    window.delItem = (id) => { state.items = state.items.filter((x) => x.id !== id); save(); renderDaily(); toast('Item dihapus'); };
+
+    needEst.addEventListener('input', syncCheck24UI);
+    check24Threshold.addEventListener('input', () => {
+      state.check24Threshold = Number(check24Threshold.value || 0);
+      save(); syncCheck24UI();
+    });
+    csvDelimiter.addEventListener('change', () => {
+      state.csvDelimiter = csvDelimiter.value === ',' ? ',' : ';';
+      save();
+    });
+
+    document.getElementById('todayBtn').addEventListener('click', () => { activeDate.value = todayStr; renderDaily(); });
+    activeDate.addEventListener('change', renderDaily);
+    dailySearch.addEventListener('input', renderDaily);
+    monthPicker.addEventListener('change', renderMonthly);
+    dailyBudgetInput.addEventListener('input', () => { state.defaultBudget = Number(dailyBudgetInput.value || 0); save(); renderDaily(); });
+    carryOverToggle.addEventListener('change', () => { state.carryOver = carryOverToggle.checked; save(); renderDaily(); });
+    document.getElementById('calcPrice').addEventListener('input', calcRule);
+    document.getElementById('calcFreq').addEventListener('input', calcRule);
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('uas_theme', dark ? 'dark' : 'light');
+      renderDaily();
+    });
+
+    document.getElementById('sampleBtn').addEventListener('click', () => {
+      const ym = activeDate.value.slice(0, 7) || todayStr.slice(0, 7);
+      const prevExport = state.lastExport;
+      const prevThreshold = state.check24Threshold;
+      const prevDelim = state.csvDelimiter;
+      state = buildSampleMonth(ym);
+      state.lastExport = prevExport;
+      state.check24Threshold = prevThreshold;
+      state.csvDelimiter = prevDelim;
+      monthPicker.value = ym;
+      save(); renderDaily(); toast('Data contoh 1 bulan dimuat');
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const sep = state.csvDelimiter === ',' ? ',' : ';';
+      const quote = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const hdr = ['Tanggal', 'Kebutuhan', 'Perkiraan', 'Aktual', 'SudahDibeli'];
+      const rows = state.items.map((i) =>
+        [i.date, quote(i.name), i.est, i.actual, i.bought ? 'Ya' : 'Tidak'].join(sep)
+      );
+      const csvContent = '\uFEFF' + [hdr.join(sep), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `anggaran-harian-${todayStr}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      state.lastExport = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      save(); renderDaily(); toast(`CSV diunduh (${sep})`);
+    });
+
+    document.getElementById('importInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const raw = String(ev.target.result || '').replace(/^\uFEFF/, '');
+        const lines = raw.split(/\r?\n/).filter((l) => l.trim());
+        if (!lines.length) return;
+        const delim = lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+        const added = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i], delim);
+          if (cols.length < 4) continue;
+          added.push({
+            id: `${Date.now()}_${i}`,
+            date: cols[0].trim(),
+            name: cols[1].trim(),
+            est: Number(cols[2] || 0),
+            actual: Number(cols[3] || 0),
+            bought: (cols[4] || '').trim().toLowerCase() === 'ya'
+          });
+        }
+        state.items = [...state.items, ...added];
+        save(); renderDaily(); e.target.value = '';
+        toast(`${added.length} data diimpor`);
+      };
+      reader.readAsText(file);
+    });
+
+    const delMonthModal = document.getElementById('deleteMonthModal');
+    document.getElementById('deleteMonthBtn').addEventListener('click', () => {
+      const ym = monthPicker.value || todayStr.slice(0, 7);
+      const count = state.items.filter((i) => i.date.startsWith(ym)).length;
+      document.getElementById('deleteMonthDesc').textContent = `Semua catatan pada periode ${ym} (${count} item) akan dihapus.`;
+      delMonthModal.classList.remove('hidden'); delMonthModal.classList.add('flex');
+    });
+    document.getElementById('cancelDeleteMonth').addEventListener('click', () => { delMonthModal.classList.add('hidden'); delMonthModal.classList.remove('flex'); });
+    document.getElementById('confirmDeleteMonth').addEventListener('click', () => {
+      const ym = monthPicker.value || todayStr.slice(0, 7);
+      state.items = state.items.filter((i) => !i.date.startsWith(ym));
+      save(); renderDaily(); renderMonthly();
+      delMonthModal.classList.add('hidden'); delMonthModal.classList.remove('flex');
+      toast(`Rekap ${ym} dihapus`);
+    });
+
+    const modal = document.getElementById('resetModal');
+    const openResetModal = () => { modal.classList.remove('hidden'); modal.classList.add('flex'); };
+    document.getElementById('resetBtn').addEventListener('click', openResetModal);
+    document.getElementById('monthlyResetBtn').addEventListener('click', openResetModal);
+    document.getElementById('cancelReset').addEventListener('click', () => { modal.classList.add('hidden'); modal.classList.remove('flex'); });
+    document.getElementById('confirmReset').addEventListener('click', () => {
+      state.items = [];
+      save(); renderDaily(); renderMonthly();
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      toast('Data direset');
+    });
+
+    renderRoutines();
+    renderDaily();
+  </script>
+</body>
+</html>
